@@ -11,12 +11,16 @@ import { SqlJsKernelBackend, TrellisKernel } from 'trellis/browser-core';
 // shimming. This tests real kernel behavior, not a mock of it -- only the
 // extension-specific storage plumbing is swapped out.
 vi.mock('./kernel.svelte', async () => {
+  const { workUnitOntologies } = await import('./workunit/ontology.js');
   let kernelPromise: Promise<TrellisKernel> | null = null;
 
   async function boot(): Promise<TrellisKernel> {
     const backend = await SqlJsKernelBackend.create({ dbPath: ':memory:' });
     backend.init();
     const kernel = new TrellisKernel({ backend, agentId: 'vitest', autoReplay: true });
+    for (const ontology of workUnitOntologies) {
+      kernel.createOntology(ontology);
+    }
     kernel.boot();
     return kernel;
   }
@@ -91,6 +95,33 @@ describe('runTrellisTool', () => {
       });
       expect(result.ok).toBe(false);
       expect(result.error).toMatch(/attributes\.nested/);
+    });
+
+    it('creates entities with types like User, Project, Task and links them', async () => {
+      const userRes = await runTrellisTool(TRELLIS_TOOL_NAMES.createEntity, {
+        type: 'User',
+        attributes: { name: 'Alice', role: 'Developer' },
+      });
+      expect(userRes.ok).toBe(true);
+      const user = userRes.result as { id: string; type: string };
+      expect(user.type).toBe('User');
+
+      const projectRes = await runTrellisTool(TRELLIS_TOOL_NAMES.createEntity, {
+        type: 'Project',
+        attributes: { name: 'Website Redesign' },
+      });
+      expect(projectRes.ok).toBe(true);
+      const project = projectRes.result as { id: string; type: string };
+
+      const taskRes = await runTrellisTool(TRELLIS_TOOL_NAMES.createEntity, {
+        type: 'Task',
+        attributes: { title: 'Design Mockups' },
+        links: [{ attribute: 'project', targetEntityId: project.id }],
+      });
+      expect(taskRes.ok).toBe(true);
+      const task = taskRes.result as { id: string; type: string; linksAdded: number };
+      expect(task.type).toBe('Task');
+      expect(task.linksAdded).toBe(1);
     });
   });
 

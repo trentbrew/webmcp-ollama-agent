@@ -14,9 +14,13 @@
   } from '../../ai/messages';
   import type { ChatStatus, UIMessage } from '../../ai/protocol';
   import { renderMarkdown } from '../../chat/markdown';
+  import { ensureEntitiesLoaded, getEntities } from '../../trellis/entities.svelte';
+  import { trellisState } from '../../trellis/kernel.svelte';
+  import { findReferencedEntities } from '../../trellis/entityMentions';
   import ThinkingBlock from './ThinkingBlock.svelte';
   import ToolCallCard from './ToolCallCard.svelte';
   import QuestionnaireCard from './QuestionnaireCard.svelte';
+  import EntityCard from './EntityCard.svelte';
 
   let {
     message,
@@ -60,6 +64,16 @@
     Boolean(workingLabel) || Boolean(timeLabel) || showCopy,
   );
   const html = $derived(text ? renderMarkdown(text) : '');
+  const referencedEntities = $derived.by(() =>
+    text ? findReferencedEntities(text, getEntities()) : [],
+  );
+
+  $effect(() => {
+    // Refresh the entity cache whenever the kernel writes to the graph, so a
+    // card for an entity the agent just created appears as soon as it is named.
+    void trellisState.opCount;
+    void ensureEntitiesLoaded();
+  });
 
   let copied = $state(false);
 
@@ -169,6 +183,14 @@
       {:else}
         <div class="chat-markdown">{@html html}</div>
       {/if}
+    {/if}
+
+    {#if referencedEntities.length > 0}
+      <div class="chat-message-entities">
+        {#each referencedEntities as entity (entity.id)}
+          <EntityCard {entity} />
+        {/each}
+      </div>
     {/if}
 
     {#if streaming && text}
@@ -330,5 +352,12 @@
     flex-direction: column;
     gap: 0.625rem;
     margin-bottom: 0.5rem;
+  }
+
+  .chat-message-entities {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
   }
 </style>

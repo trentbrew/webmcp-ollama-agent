@@ -28,6 +28,7 @@ dist-ssr
 *.sw?
 playwright-report/
 test-results/
+.playwright-mcp/
 .trellis/*
 # ...except the test harness config, which travels with the repo
 # (see docs/issues/README.md)

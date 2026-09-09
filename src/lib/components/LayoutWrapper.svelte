@@ -16,6 +16,7 @@
     Activity,
     FlaskConical,
     HelpCircle,
+    Layers,
     MessageCircle,
     Settings,
   } from '../icons';
@@ -29,6 +30,7 @@
     'mcp',
     'traces',
     'evals',
+    'graph',
     'settings',
     'help',
   ];
@@ -36,6 +38,7 @@
     'mcp',
     'traces',
     'evals',
+    'graph',
     'settings',
     'help',
   ] as const satisfies readonly PageType[];
@@ -49,6 +52,7 @@
     mcp: 'MCP',
     traces: 'Traces',
     evals: 'Evals',
+    graph: 'Graph',
     settings: '',
     help: '',
   };
@@ -78,6 +82,14 @@
       {
         title: pageTitles.evals,
         snippet: evalsSnippet,
+        tabControls: [tabIcon],
+      },
+    ],
+    [
+      'graph',
+      {
+        title: pageTitles.graph,
+        snippet: graphSnippet,
         tabControls: [tabIcon],
       },
     ],
@@ -295,6 +307,7 @@
     {:else if id === 'mcp'}<McpLogo size={14} variant="muted" />
     {:else if id === 'traces'}<Activity size={14} />
     {:else if id === 'evals'}<FlaskConical size={14} />
+    {:else if id === 'graph'}<Layers size={14} />
     {:else if id === 'settings'}<Settings size={14} />
     {:else if id === 'help'}<HelpCircle size={14} />
     {/if}
@@ -319,6 +332,10 @@
 
 {#snippet evalsSnippet()}
   {@render shellSnippet('evals')}
+{/snippet}
+
+{#snippet graphSnippet()}
+  {@render shellSnippet('graph')}
 {/snippet}
 
 {#snippet settingsSnippet()}

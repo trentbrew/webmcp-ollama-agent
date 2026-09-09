@@ -7,6 +7,7 @@ export type PageType =
   | 'mcp'
   | 'traces'
   | 'evals'
+  | 'graph'
   | 'facts'
   | 'settings'
   | 'help'
@@ -15,6 +16,7 @@ export type PageType =
 export const currentPage = writable<PageType>('chat');
 
 function scrollShellBodiesToTop() {
+  if (typeof requestAnimationFrame === 'undefined' || typeof document === 'undefined') return;
   requestAnimationFrame(() => {
     document.querySelectorAll('.page-shell__body').forEach((el) => {
       el.scrollTop = 0;
@@ -23,6 +25,7 @@ function scrollShellBodiesToTop() {
 }
 
 function scrollChatToBottom() {
+  if (typeof requestAnimationFrame === 'undefined' || typeof document === 'undefined') return;
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       const viewport = document.querySelector('.chat-thread-scroll');

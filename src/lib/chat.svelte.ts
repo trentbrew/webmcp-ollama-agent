@@ -37,6 +37,7 @@ import {
 import { browserContext } from './browser/context.svelte';
 import { isBrowserTool, runBrowserTool } from './browser/tools';
 import { recordToolTraceInTrellis } from './trellis/audit';
+import { ensureEntitiesLoaded } from './trellis/entities.svelte';
 import { isTrellisTool, runTrellisTool } from './trellis/tools';
 import { appendLocalTrace, appendPendingTrace, mcpState, runTool } from './webmcp/store.svelte';
 import {
@@ -852,6 +853,8 @@ async function toOllamaMessages(messages: UIMessage[]): Promise<OllamaChatMessag
   const agentTools = chatSettings.exposeToolsToAgent ? buildAgentTools(pageTools) : undefined;
   const toolNames = agentTools?.map((tool) => tool.function.name);
 
+  const entities = await ensureEntitiesLoaded();
+
   const converted: OllamaChatMessage[] = [
     { role: 'system', content: buildChatSystemPrompt(chatSettings.language, {
       toolNames,
@@ -900,7 +903,12 @@ async function toOllamaMessages(messages: UIMessage[]): Promise<OllamaChatMessag
     const rawContent = `${text}${textAttachments.join('')}`.trim();
     const content =
       message.role === 'user'
-        ? expandMentions(rawContent, buildAgentToolSummaries(mcpState.state?.tools ?? []), mcpState.traces)
+        ? expandMentions(
+            rawContent,
+            buildAgentToolSummaries(mcpState.state?.tools ?? []),
+            mcpState.traces,
+            entities,
+          )
         : rawContent;
 
     converted.push({

@@ -18,7 +18,7 @@ export function detectComposerTrigger(value: string, cursor: number): ComposerTr
     return { mode: 'slash', query, start, end: cursor };
   }
 
-  const toolMatch = before.match(/@([\w.-]*)$/);
+  const toolMatch = before.match(/@([\w.:-]*)$/);
   if (toolMatch) {
     const token = toolMatch[0];
     const query = toolMatch[1] ?? '';

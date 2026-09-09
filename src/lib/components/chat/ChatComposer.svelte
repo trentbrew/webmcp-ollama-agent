@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import {
     ArrowUp,
     Camera,
     ChevronDown,
     ExternalLink,
+    Layers,
     Paperclip,
     Square,
     Terminal,
@@ -33,6 +35,16 @@
     filterTraceMentions,
     formatToolMention,
   } from '../../chat/mentions';
+  import {
+    ensureEntitiesLoaded,
+    getEntities,
+  } from '../../trellis/entities.svelte';
+  import { trellisState } from '../../trellis/kernel.svelte';
+  import {
+    entityTitle,
+    filterEntityMentions,
+    formatEntityMention,
+  } from '../../trellis/entityMentions';
   import {
     listResumableSessions,
     resumeSession,
@@ -90,6 +102,7 @@
   type SuggestionItem =
     | { kind: 'slash'; command: SlashCommand }
     | { kind: 'tool'; name: string; description: string }
+    | { kind: 'entity'; id: string; type: string; title: string | null }
     | { kind: 'trace'; id: string; toolName: string; ok: boolean };
 
   const trigger = $derived(detectComposerTrigger(draft, cursor));
@@ -103,7 +116,15 @@
       }));
     }
     if (trigger.mode === 'tool') {
-      return filterToolMentions(
+      const entityItems = filterEntityMentions(getEntities(), trigger.query)
+        .filter((entity) => !entity.type.startsWith('webmcp.toolTrace'))
+        .map((entity) => ({
+          kind: 'entity' as const,
+          id: entity.id,
+          type: entity.type,
+          title: entityTitle(entity),
+        }));
+      const toolItems = filterToolMentions(
         buildAgentToolSummaries(mcpState.state?.tools ?? []),
         trigger.query,
       ).map((tool) => ({
@@ -111,6 +132,7 @@
         name: tool.name,
         description: tool.description,
       }));
+      return [...entityItems, ...toolItems];
     }
     return filterTraceMentions(mcpState.traces, trigger.query).map((entry) => ({
       kind: 'trace' as const,
@@ -118,6 +140,19 @@
       toolName: entry.toolName,
       ok: entry.ok,
     }));
+  });
+
+  onMount(() => {
+    void ensureEntitiesLoaded();
+  });
+
+  $effect(() => {
+    // Reload the entity list whenever the kernel writes to the graph or the @
+    // trigger mode is active, so the menu never shows a stale snapshot.
+    void trellisState.opCount;
+    if (trigger?.mode === 'tool') {
+      void ensureEntitiesLoaded();
+    }
   });
 
   const menuOpen = $derived(
@@ -181,6 +216,11 @@
 
     if (item.kind === 'tool') {
       insertReplacement(`${formatToolMention(item.name)} `);
+      return;
+    }
+
+    if (item.kind === 'entity') {
+      insertReplacement(`${formatEntityMention(item.id)} `);
       return;
     }
 
@@ -490,7 +530,7 @@
             reference it with #.
           </p>
         {:else}
-          {#each items as item, index (item.kind === 'slash' ? `slash-${item.command.id}` : item.kind === 'tool' ? `tool-${item.name}` : `trace-${item.id}`)}
+          {#each items as item, index (item.kind === 'slash' ? `slash-${item.command.id}` : item.kind === 'tool' ? `tool-${item.name}` : item.kind === 'entity' ? `entity-${item.id}` : `trace-${item.id}`)}
             <button
               type="button"
               class="chat-composer__suggestion"
@@ -521,6 +561,16 @@
                     >{item.description}</span
                   >
                 </span>
+              {:else if item.kind === 'entity'}
+                <Layers size={13} class="chat-composer__suggestion-icon" />
+                <span class="chat-composer__suggestion-text">
+                  <span class="chat-composer__suggestion-title"
+                    >@{item.id.slice(0, 8)}</span
+                  >
+                  <span class="chat-composer__suggestion-desc"
+                    >{item.type}{item.title ? ` — ${item.title}` : ''}</span
+                  >
+                </span>
               {:else}
                 <Hash size={13} class="chat-composer__suggestion-icon" />
                 <span class="chat-composer__suggestion-text">
@@ -542,7 +592,7 @@
       bind:this={textarea}
       bind:value={draft}
       rows={1}
-      placeholder="Message Ollama… (@ tool · # trace · / command)"
+      placeholder="Message Ollama… (@ tool/entity · # trace · / command)"
       aria-label="Message"
       disabled={busy}
       class="chat-composer__textarea"

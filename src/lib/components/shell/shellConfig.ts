@@ -37,10 +37,16 @@ export const PAGE_SHELL_CONFIG: Partial<Record<PageType, PageShellMeta>> = {
     description: 'Get answers to your questions',
     icon: HelpCircle,
   },
+  graph: {
+    variant: 'fullBleed',
+    title: 'Graph',
+    description: 'Trellis causal graph, WorkUnits, and memory',
+    icon: Layers,
+  },
   facts: {
-    variant: 'browse',
-    title: 'Facts',
-    description: 'Local-first graph kernel in this side panel',
+    variant: 'fullBleed',
+    title: 'Graph',
+    description: 'Trellis causal graph, WorkUnits, and memory',
     icon: Layers,
   },
   mcp: {

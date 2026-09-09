@@ -17,6 +17,9 @@ import { readOpfsSnapshot, writeOpfsSnapshot } from './opfs';
 
 let patched = false;
 
+/** Serializes snapshot writes; see flushToDisk below. */
+let flushQueue: Promise<void> = Promise.resolve();
+
 export function patchSqlJsKernelBackendForExtension(SqlJsKernelBackendClass: unknown): void {
   if (patched) return;
   patched = true;
@@ -34,23 +37,51 @@ export function patchSqlJsKernelBackendForExtension(SqlJsKernelBackendClass: unk
     const mod = (await import('sql.js')) as { default?: (cfg?: unknown) => Promise<{ Database: new (data?: Uint8Array) => unknown }> };
     const initSqlJs = mod.default ?? (mod as unknown as (cfg?: unknown) => Promise<{ Database: new (data?: Uint8Array) => unknown }>);
 
+    const runtime = (globalThis as { chrome?: { runtime?: { getURL?: (p: string) => string } } }).chrome;
     const SQL = await initSqlJs({
-      locateFile: (file: string) => chrome.runtime.getURL(`assets/${file}`),
+      locateFile: (file: string) =>
+        runtime?.runtime?.getURL
+          ? runtime.runtime.getURL(`assets/${file}`)
+          : `/node_modules/sql.js/dist/${file}`,
     });
 
-    const existing = this.opts.dbPath === ':memory:' ? null : await readOpfsSnapshot(this.opts.dbPath);
-    this.db = existing ? new SQL.Database(existing) : new SQL.Database();
+    if (this.opts.dbPath === ':memory:') {
+      this.db = new SQL.Database();
+      return;
+    }
+
+    const snapshot = await readOpfsSnapshot(this.opts.dbPath);
+    if (snapshot.status === 'failed') {
+      // Refuse to boot rather than start empty. An empty kernel here would be
+      // flushed over the existing image within `autoFlushEvery` ops, destroying
+      // the user's accumulated graph because of what may be a transient error.
+      // readOpfsSnapshot has already sealed writes; failing loudly gives the
+      // user a chance to reload before anything is lost.
+      throw new Error(`Trellis snapshot unreadable, refusing to boot: ${snapshot.reason}`);
+    }
+
+    this.db = snapshot.status === 'ok' ? new SQL.Database(snapshot.data) : new SQL.Database();
   };
 
   // Replaces the private `flushToDisk()`: exports the in-memory image and
   // writes it to OPFS. Fire-and-forget, matching the original's calling
-  // convention (never awaited by `append`/`saveSnapshot`/`close`).
+  // convention (never awaited by `append`/`saveSnapshot`/`close`) -- which is
+  // why the write result cannot be returned to the caller and failures are
+  // reported through the persistence-health channel in ./opfs instead.
+  //
+  // Writes are serialized: `export()` is synchronous so each `data` is a
+  // coherent image, but two overlapping createWritable() cycles on the same
+  // file race to swap on close(), and the later-started write can lose. The
+  // queue keeps the last writer the newest one.
   proto.flushToDisk = function flushToDiskForExtension(this: {
     opts: { dbPath: string };
     db: { export(): Uint8Array };
   }): void {
     if (this.opts.dbPath === ':memory:') return;
     const data = this.db.export();
-    void writeOpfsSnapshot(this.opts.dbPath, data);
+    flushQueue = flushQueue.then(() => writeOpfsSnapshot(this.opts.dbPath, data)).then(
+      () => undefined,
+      () => undefined,
+    );
   };
 }

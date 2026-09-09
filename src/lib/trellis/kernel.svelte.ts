@@ -1,19 +1,38 @@
 import { SqlJsKernelBackend, TrellisKernel } from 'trellis/browser-core';
 import { patchSqlJsKernelBackendForExtension } from './kernelShim';
-import { isOpfsAvailable } from './opfs';
+import { isOpfsAvailable, onPersistenceHealthChange } from './opfs';
+import { workUnitOntologies } from './workunit/ontology.js';
+import { WorkUnitManager } from './workunit/workunit-manager.js';
 
 export const trellisState = $state({
   status: 'idle' as 'idle' | 'booting' | 'ready' | 'error',
   error: null as string | null,
   opsReplayed: 0,
   opCount: 0,
+  // `degraded` means work is happening in memory but is NOT reaching disk --
+  // it will be lost on reload. Worth showing in the UI, not just logging.
+  persistence: 'ok' as 'ok' | 'degraded',
+  persistenceError: null as string | null,
+});
+
+onPersistenceHealthChange((health) => {
+  trellisState.persistence = health.state;
+  trellisState.persistenceError = health.reason;
 });
 
 let kernelPromise: Promise<TrellisKernel> | null = null;
+let workUnitManager: WorkUnitManager | null = null;
 
 export function getTrellisKernel(): Promise<TrellisKernel> {
   if (!kernelPromise) kernelPromise = boot();
   return kernelPromise;
+}
+
+export function getWorkUnitManager(): WorkUnitManager {
+  if (!workUnitManager) {
+    throw new Error('WorkUnitManager not initialized. Call getTrellisKernel() first.');
+  }
+  return workUnitManager;
 }
 
 async function boot(): Promise<TrellisKernel> {
@@ -33,11 +52,31 @@ async function boot(): Promise<TrellisKernel> {
     backend.init();
 
     const kernel = new TrellisKernel({ backend, agentId: 'webmcp-extension', autoReplay: true });
+
+    // Register WorkUnit ontologies (kernel expects SchemaDefinition format)
+    for (const ontology of workUnitOntologies) {
+      try {
+        if (!ontology || typeof ontology['@id'] !== 'string') {
+          console.warn('[trellis] Skipping invalid ontology without @id:', ontology);
+          continue;
+        }
+        kernel.createOntology(ontology);
+      } catch (error) {
+        // Ontology may already exist from previous session
+        if (!String(error).includes('already exists')) {
+          console.warn('[trellis] Failed to register WorkUnit ontology:', error);
+        }
+      }
+    }
+
     const { opsReplayed } = kernel.boot();
 
     trellisState.opsReplayed = opsReplayed;
     trellisState.opCount = backend.getOpCount();
     trellisState.status = 'ready';
+
+    // Initialize WorkUnitManager
+    workUnitManager = new WorkUnitManager(kernel);
 
     return kernel;
   } catch (error) {

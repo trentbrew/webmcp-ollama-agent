@@ -57,6 +57,10 @@ export {
   ClipboardPaste,
   ClipboardCopy,
   Camera,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Network,
 } from '@lucide/svelte';
 
 // Re-export types

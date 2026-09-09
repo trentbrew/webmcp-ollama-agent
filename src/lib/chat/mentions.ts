@@ -1,4 +1,6 @@
+import type { EntityRecord } from 'trellis/browser-core';
 import type { ToolCallTrace, WebMcpToolSummary } from '../webmcp/protocol';
+import { describeEntity } from '../trellis/entityMentions';
 
 export function formatToolMention(name: string): string {
   return `@${name}`;
@@ -21,20 +23,33 @@ export function filterTraceMentions(traces: ToolCallTrace[], query: string, limi
   return list.slice(0, limit);
 }
 
-const TOOL_TOKEN = /@([\w.-]+)/g;
+const TOOL_TOKEN = /@([\w.:-]+)/g;
 const TRACE_TOKEN = /#([\w-]{4,})/g;
 
 /**
- * Appends inline context after each @tool / #traceId token in the OUTGOING text sent to
- * the model, leaving the raw token visible in the composer/transcript. Runs fresh on
- * each turn against the original text, so it's safe to call repeatedly.
+ * Appends inline context after each @tool / @entity / #traceId token in the OUTGOING
+ * text sent to the model, leaving the raw token visible in the composer/transcript.
+ * Runs fresh on each turn against the original text, so it's safe to call repeatedly.
  */
-export function expandMentions(text: string, tools: WebMcpToolSummary[], traces: ToolCallTrace[]): string {
-  let expanded = text.replace(TOOL_TOKEN, (match, name: string) => {
-    const tool = tools.find((entry) => entry.name === name);
-    if (!tool) return match;
-    const schema = tool.inputSchema ? ` | schema: ${JSON.stringify(tool.inputSchema)}` : '';
-    return `${match} [Tool "${tool.name}": ${tool.description}${schema}]`;
+export function expandMentions(
+  text: string,
+  tools: WebMcpToolSummary[],
+  traces: ToolCallTrace[],
+  entities: EntityRecord[] = [],
+): string {
+  let expanded = text.replace(TOOL_TOKEN, (match, raw: string) => {
+    // `@` tokens may run into trailing punctuation (e.g. a sentence-final period).
+    const token = raw.replace(/[.,;:!?)]+$/, '');
+
+    const entity = entities.find((entry) => entry.id === token);
+    if (entity) return `${match} [Entity "${entity.type}": ${describeEntity(entity)}]`;
+
+    const tool = tools.find((entry) => entry.name === token);
+    if (tool) {
+      const schema = tool.inputSchema ? ` | schema: ${JSON.stringify(tool.inputSchema)}` : '';
+      return `${match} [Tool "${tool.name}": ${tool.description}${schema}]`;
+    }
+    return match;
   });
 
   expanded = expanded.replace(TRACE_TOKEN, (match, shortId: string) => {

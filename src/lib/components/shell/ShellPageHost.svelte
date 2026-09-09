@@ -5,7 +5,7 @@
   import HomePage from '../../pages/HomePage.svelte';
   import SettingsPage from '../../pages/SettingsPage.svelte';
   import HelpPage from '../../pages/HelpPage.svelte';
-  import TrellisPage from '../../pages/TrellisPage.svelte';
+  import GraphPage from '../../pages/GraphPage.svelte';
   import McpPage from '../../pages/McpPage.svelte';
   import TracesPage from '../../pages/TracesPage.svelte';
   import EvalsPage from '../../pages/EvalsPage.svelte';
@@ -30,8 +30,8 @@
       <SettingsPage />
     {:else if page === 'help'}
       <HelpPage />
-    {:else if page === 'facts'}
-      <TrellisPage />
+    {:else if page === 'graph' || page === 'facts'}
+      <GraphPage />
     {:else if page === 'mcp'}
       <McpPage />
     {:else if page === 'traces'}
