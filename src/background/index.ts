@@ -9,11 +9,14 @@ import type {
 } from '../lib/ai/protocol';
 import { injectExistingTabs } from './inject';
 import { initWebMcp } from './webmcp';
+import { dispatchBrowserCommand } from '../lib/browser/command-handlers';
+import { initBrowserHubBridge, isBrowserHubAvailable } from '../lib/browser/hub-bridge';
 
 const CORS_RULE_ID = 1;
 const OLLAMA_PORT = 'ollama-chat';
 
 initWebMcp();
+initBrowserHubBridge();
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {
   // Side panel API is unavailable in some test contexts.
@@ -60,6 +63,22 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) });
       }
     })();
+    return true;
+  }
+
+  if (message?.type === 'browser:command') {
+    void dispatchBrowserCommand(
+      String(message.id ?? ''),
+      message.args && typeof message.args === 'object' ? message.args : {},
+      Array.isArray(message.grants) ? message.grants : [],
+    )
+      .then(sendResponse)
+      .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) }));
+    return true;
+  }
+
+  if (message?.type === 'browser:hub:status') {
+    void isBrowserHubAvailable().then((available) => sendResponse({ ok: true, available }));
     return true;
   }
 

@@ -11,10 +11,15 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 // builds) so the linked package can bundle without re-resolving from its home.
 const require = createRequire(import.meta.url);
 const sqlJs = resolve(dirname(require.resolve('sql.js')), 'sql-wasm-browser.js');
+const trellisRoot = resolve(__dirname, '../trellis');
+const trellisBrowserCore = resolve(trellisRoot, 'src/browser-core/index.ts');
 
 export default defineConfig({
   plugins: [svelte()],
   server: {
+    fs: {
+      allow: [__dirname, trellisRoot],
+    },
     // Browser dev (localhost:5173) cannot call Ollama directly — no CORS headers.
     // The extension background worker bypasses this via declarativeNetRequest; here we
     // proxy same-origin so fetch/streamDirect work during local development.
@@ -27,7 +32,10 @@ export default defineConfig({
     },
   },
   resolve: {
-    alias: [{ find: /^sql\.js$/, replacement: sqlJs }],
+    alias: [
+      { find: /^sql\.js$/, replacement: sqlJs },
+      { find: /^trellis\/browser-core$/, replacement: trellisBrowserCore },
+    ],
   },
   build: {
     outDir: 'dist',
